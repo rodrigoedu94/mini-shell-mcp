@@ -23,8 +23,8 @@
   </p>
 
   <p>
-    <a href="#quick-start">Quick Start</a> ·
-    <a href="#install-with-an-ai-agent">AI Agent Prompts</a> ·
+    <a href="#quick-guided-install-cli-wizard-or-ai-agent-prompts">Guided Install</a> ·
+    <a href="#ai-agent-installation-prompts">AI Agent Prompts</a> ·
     <a href="#authentication-modes">Auth Modes</a> ·
     <a href="#architecture">Architecture</a> ·
     <a href="#tools">Tools</a> ·
@@ -60,19 +60,21 @@ Most shell MCP servers are built for local `stdio` subprocesses or ship 20+ over
 
 ---
 
-## Quick Start
+## Quick Guided Install (CLI Wizard or AI Agent Prompts)
 
-Requires **Node.js 22+**. Pick the path that fits your workflow.
+Requires **Node.js 22+**. Run the interactive CLI wizard in [`scripts/setup.mjs`](./scripts/setup.mjs) (`npm run setup` or `mini-shell-mcp-setup`), or paste one of the ready-to-use prompts from [`prompts/`](./prompts/README.md) into your coding agent.
 
 <details open>
-<summary><strong>Option A — Guided CLI Wizard (Recommended)</strong></summary>
+<summary><strong>Option A: Guided CLI Wizard (Recommended)</strong></summary>
 
-Generate a hardened `0600` environment file for any auth mode (`oauth`, `oidc`, `cf_access`, or `static_bearer`) without printing secrets to stdout:
+Generate a hardened `0600` environment file with [`scripts/setup.mjs`](./scripts/setup.mjs) for any auth mode (`oauth`, `oidc`, `cf_access`, or `static_bearer`). Secrets are written only to disk and never echoed to stdout:
 
 ```bash
 git clone https://github.com/rodrigoedu94/mini-shell-mcp.git
 cd mini-shell-mcp
 npm run setup
+# or, when installed globally:
+# mini-shell-mcp-setup
 ```
 
 Start the server and verify it fails closed:
@@ -84,17 +86,33 @@ npm start
 
 ```bash
 # In another terminal
-curl -s http://127.0.0.1:8765/health
+curl -sS http://127.0.0.1:8765/health
 # -> {"status":"ok","service":"mini-shell-mcp"}
 
-curl -i -X POST http://127.0.0.1:8765/mcp
+curl -sSi -X POST http://127.0.0.1:8765/mcp
 # -> HTTP/1.1 401 Unauthorized (with WWW-Authenticate)
 ```
 
 </details>
 
 <details>
-<summary><strong>Option B — Manual 60-Second Local Run (Built-in OAuth 2.1)</strong></summary>
+<summary><strong>Option B: Non-Interactive CLI Setup (CI, Ansible, or Scripts)</strong></summary>
+
+```bash
+node scripts/setup.mjs \
+  --non-interactive \
+  --auth oauth \
+  --public-url https://shell.example.com \
+  --roots /srv/workspace \
+  --port 8765 \
+  --proxy caddy \
+  --out /etc/mini-shell-mcp/env
+```
+
+</details>
+
+<details>
+<summary><strong>Option C: Manual 60-Second Local Run (Built-in OAuth 2.1)</strong></summary>
 
 ```bash
 git clone https://github.com/rodrigoedu94/mini-shell-mcp.git
@@ -111,35 +129,17 @@ node src/server.mjs
 
 </details>
 
-<details>
-<summary><strong>Option C — Non-Interactive Setup (CI / Automation / Ansible)</strong></summary>
+### AI Agent Installation Prompts
 
-```bash
-node scripts/setup.mjs \
-  --non-interactive \
-  --auth oauth \
-  --public-url https://shell.example.com \
-  --roots /srv/workspace \
-  --port 8765 \
-  --proxy caddy \
-  --out /etc/mini-shell-mcp/env
-```
+If you already run a coding agent on your server, copy one prompt from [`prompts/`](./prompts/README.md). Each prompt checks Node 22+, runs `npm test`, writes a `0600` env file outside Git without echoing secrets, wires the `systemd` or PowerShell service, and runs live fail-closed probes.
 
-</details>
-
----
-
-## Install with an AI Agent
-
-Already running a coding agent on your server? Copy one of the ready-to-paste guided prompts below. Each prompt checks Node 22+, runs `npm test`, generates a `0600` env file outside Git without echoing secrets, wires the OS service, and runs live fail-closed probes.
-
-| Coding Agent | Guided Prompt |
+| Coding agent | Guided prompt |
 | :--- | :--- |
 | **Claude Code** | [`prompts/claude-code.md`](./prompts/claude-code.md) |
-| **OpenAI Codex (CLI / App)** | [`prompts/codex.md`](./prompts/codex.md) |
+| **OpenAI Codex (CLI and App)** | [`prompts/codex.md`](./prompts/codex.md) |
 | **Antigravity** | [`prompts/antigravity.md`](./prompts/antigravity.md) |
 
-See [`prompts/README.md`](./prompts/README.md) for the full agent install guide.
+See [`prompts/README.md`](./prompts/README.md) for the index and shared safety rules.
 
 ---
 
