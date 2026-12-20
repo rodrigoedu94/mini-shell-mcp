@@ -1,0 +1,31 @@
+{
+  "name": "mini-shell-mcp",
+  "domain": "shell.example.com",
+  "type": "self_hosted",
+  "session_duration": "24h",
+  "auto_redirect_to_identity": false,
+  "http_only_cookie_attribute": true,
+  "same_site_cookie_attribute": "lax",
+  "policies": [
+    {
+      "name": "Allow owner email",
+      "decision": "allow",
+      "include": [
+        {
+          "email": {
+            "email": "you@example.com"
+          }
+        }
+      ]
+    }
+  ],
+  "notes": {
+    "team_domain": "https://your-team.cloudflareaccess.com",
+    "server_env": {
+      "MCP_AUTH_MODES": "cf_access",
+      "CF_ACCESS_TEAM_DOMAIN": "https://your-team.cloudflareaccess.com",
+      "CF_ACCESS_AUD": "<application-audience-tag-from-cloudflare-zero-trust>",
+      "CF_ACCESS_ALLOWED_EMAILS": "you@example.com"
+    }
+  }
+}

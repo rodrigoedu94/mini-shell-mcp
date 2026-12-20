@@ -1,0 +1,12 @@
+# Caddy reverse proxy with automatic HTTPS for mini-shell-mcp.
+# Caddy terminates TLS while mini-shell-mcp listens on loopback only.
+# Do not add basic_auth here when using built-in OAuth 2.1 or Bearer auth.
+shell.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8765 {
+		flush_interval -1
+		transport http {
+			response_header_timeout 6m
+		}
+	}
+}

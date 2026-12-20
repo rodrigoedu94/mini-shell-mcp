@@ -1,0 +1,38 @@
+{
+  "name": "mini-shell-mcp",
+  "version": "0.1.0",
+  "description": "Zero-dependency Streamable HTTP MCP server for native shell and root-scoped file tools with pluggable OAuth 2.1, OIDC, Cloudflare Access, and static bearer auth",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "mini-shell-mcp": "src/server.mjs",
+    "mini-shell-mcp-setup": "scripts/setup.mjs"
+  },
+  "files": [
+    "src/",
+    "scripts/",
+    "prompts/",
+    "LICENSE",
+    "README.md",
+    "SECURITY.md",
+    ".env.example"
+  ],
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "shell",
+    "streamable-http",
+    "oauth2",
+    "oidc",
+    "cloudflare-access",
+    "zero-dependencies"
+  ],
+  "scripts": {
+    "start": "node src/server.mjs",
+    "setup": "node scripts/setup.mjs",
+    "test": "node --test --test-timeout=90000 test/*.test.mjs"
+  }
+}
