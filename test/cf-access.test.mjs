@@ -172,10 +172,10 @@ test('rejects invalid signatures, tampered payloads, wrong alg, and malformed to
   }
 });
 
-test('refreshes JWKS cache once on unknown kid and fails closed if still missing', async () => {
+test('refreshes JWKS cache once on unknown kid, rate-limits floods, and fails closed if still missing', async () => {
   const key1 = generateRsaKey('kid-1');
   const key2 = generateRsaKey('kid-2');
-  const nowMs = 1_800_000_000_000;
+  let nowMs = 1_800_000_000_000;
   const nowS = Math.floor(nowMs / 1000);
   const { verifier, getFetches, setKeys } = createVerifierWithKeys([key1], {
     now: () => nowMs,
@@ -202,11 +202,17 @@ test('refreshes JWKS cache once on unknown kid and fails closed if still missing
   assert.equal((await verifier.verifyToken(token2))?.email, ALLOWED_EMAIL);
   assert.equal(getFetches(), 2);
 
+  // Within 30s cooldown, unknown kid does not trigger a JWKS flood
   const unknown = signJwt({
     header: { alg: 'RS256', kid: 'kid-missing' },
     payload: baseClaims(nowS),
     privateKey: key2.privateKey,
   });
+  assert.equal(await verifier.verifyToken(unknown), null);
+  assert.equal(getFetches(), 2);
+
+  // After cooldown elapses, one refresh is attempted and still fails closed
+  nowMs += 31_000;
   assert.equal(await verifier.verifyToken(unknown), null);
   assert.equal(getFetches(), 3);
 });

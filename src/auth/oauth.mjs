@@ -8,6 +8,7 @@ const CODE_TTL_S = 60;
 const CLIENT_TTL_S = 31_536_000;
 const MAX_REDIRECT_URIS = 10;
 const MAX_FAILURES = 5;
+const MAX_FAILURE_KEYS = 1024;
 const LOCKOUT_MS = 10 * 60 * 1000;
 const VERIFIER_RE = /^[A-Za-z0-9\-._~]{43,128}$/;
 const CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -86,6 +87,22 @@ function redirectIsRegistered(client, redirectUri) {
   return Boolean(client && redirectUri && client.redirect_uris.includes(redirectUri));
 }
 
+function isSameOriginPost(req, expectedOrigin) {
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && origin.trim() !== '' && origin.trim() !== expectedOrigin) {
+    return false;
+  }
+  const fetchSite = req.headers['sec-fetch-site'];
+  if (typeof fetchSite === 'string' && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+    return false;
+  }
+  return true;
+}
+
+function clientKey(req) {
+  return req.socket?.remoteAddress || 'unknown';
+}
+
 function loginPage({ params, clientName, redirectHost, error }) {
   const hidden = Object.entries(params)
     .map(([name, value]) => `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}">`)
@@ -105,7 +122,7 @@ ${hidden}
 export function createOAuth({ config, tokens, audit, now = () => Date.now() }) {
   const usedCodes = new Map();
   const ownerPasswordDigest = sha256(config.ownerPassword);
-  let failures = [];
+  const failuresByKey = new Map();
 
   function markCodeUsed(claims) {
     const nowMs = now();
@@ -115,10 +132,26 @@ export function createOAuth({ config, tokens, audit, now = () => Date.now() }) {
     return true;
   }
 
-  function lockedOut() {
+  function pruneFailures(key) {
     const cutoff = now() - LOCKOUT_MS;
-    failures = failures.filter((at) => at > cutoff).slice(-MAX_FAILURES);
-    return failures.length >= MAX_FAILURES;
+    const recent = (failuresByKey.get(key) ?? []).filter((at) => at > cutoff).slice(-MAX_FAILURES);
+    if (recent.length === 0) failuresByKey.delete(key);
+    else failuresByKey.set(key, recent);
+    return recent;
+  }
+
+  function recordFailure(key) {
+    const recent = pruneFailures(key);
+    recent.push(now());
+    if (failuresByKey.size >= MAX_FAILURE_KEYS && !failuresByKey.has(key)) {
+      const oldestKey = failuresByKey.keys().next().value;
+      if (oldestKey !== undefined) failuresByKey.delete(oldestKey);
+    }
+    failuresByKey.set(key, recent.slice(-MAX_FAILURES));
+  }
+
+  function lockedOut(key) {
+    return pruneFailures(key).length >= MAX_FAILURES;
   }
 
   function protectedResourceMetadata() {
@@ -229,14 +262,15 @@ export function createOAuth({ config, tokens, audit, now = () => Date.now() }) {
     }
   }
 
-  function completeAuthorize(res, source, validated) {
-    if (lockedOut()) {
+  function completeAuthorize(req, res, source, validated) {
+    const key = clientKey(req);
+    if (lockedOut(key)) {
       audit.log('oauth.authorize.locked_out');
       return showLogin(res, validated, 429, 'Too many attempts. Try again in a few minutes.');
     }
     const supplied = source.get('owner_password') ?? '';
     if (!crypto.timingSafeEqual(sha256(supplied), ownerPasswordDigest)) {
-      failures.push(now());
+      recordFailure(key);
       audit.log('oauth.authorize.denied', { client_name: validated.client.client_name });
       return showLogin(res, validated, 401, 'Incorrect password.');
     }
@@ -252,6 +286,10 @@ export function createOAuth({ config, tokens, audit, now = () => Date.now() }) {
 
   async function authorize(req, res, url) {
     const isPost = req.method === 'POST';
+    if (isPost && !isSameOriginPost(req, config.publicOrigin)) {
+      audit.log('oauth.authorize.csrf_rejected');
+      return sendHtml(res, 403, '<!doctype html><meta charset="utf-8"><p>Cross-site authorization request rejected.</p>');
+    }
     const source = isPost ? await readFormBody(req, res) : url.searchParams;
     if (source === null) return undefined;
     let validated;
@@ -265,7 +303,7 @@ export function createOAuth({ config, tokens, audit, now = () => Date.now() }) {
       const { redirectUri, error, description, state } = validated.redirectError;
       return redirectTo(res, redirectUri, { error, error_description: description, state, iss: config.issuer });
     }
-    return isPost ? completeAuthorize(res, source, validated) : showLogin(res, validated);
+    return isPost ? completeAuthorize(req, res, source, validated) : showLogin(res, validated);
   }
 
   function issueAccessToken(clientId, resource) {
@@ -310,7 +348,7 @@ export function createOAuth({ config, tokens, audit, now = () => Date.now() }) {
   }
 
   function authenticate(req) {
-    const header = req.headers.authorization ?? '';
+    const header = (req.headers.authorization ?? '').trim();
     const match = /^Bearer\s+(\S+)$/i.exec(header);
     if (!match) return null;
     const claims = tokens.verify('at', match[1]);

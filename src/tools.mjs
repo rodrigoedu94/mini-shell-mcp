@@ -10,7 +10,7 @@ const MAX_COMMAND_CHARS = 100_000;
 export const TOOL_DEFINITIONS = Object.freeze([
   {
     name: 'run_shell',
-    description: 'Run a command on this machine (bash -lc on Linux, pwsh -NoProfile -Command on Windows). Runs with the service user\'s full privileges. Output is truncated (head and tail kept) and the call is killed at timeout_s (hard ceiling enforced by the server).',
+    description: 'Run a command on this machine (bash -lc on Linux, pwsh -NoProfile -NonInteractive -Command on Windows). Runs with the service user\'s full privileges. Output is truncated (head and tail kept) and the call is killed at timeout_s (hard ceiling enforced by the server).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -24,7 +24,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   },
   {
     name: 'read_file',
-    description: 'Read a UTF-8 text file inside the allowed roots. Symlinks that escape the roots are rejected. Fails closed on platforms without O_NOFOLLOW.',
+    description: 'Read a UTF-8 text file inside the allowed roots. Symlinks that escape the roots are rejected. Fails closed on platforms without O_NOFOLLOW and /proc/self/fd.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -37,7 +37,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   },
   {
     name: 'write_file',
-    description: 'Write (create or overwrite) a UTF-8 text file inside the allowed roots, creating parent directories. Symlinks are rejected. Fails closed on platforms without O_NOFOLLOW.',
+    description: 'Write (create or overwrite) a UTF-8 text file inside the allowed roots, creating parent directories. Symlinks are rejected. Fails closed on platforms without O_NOFOLLOW and /proc/self/fd.',
     inputSchema: {
       type: 'object',
       properties: {

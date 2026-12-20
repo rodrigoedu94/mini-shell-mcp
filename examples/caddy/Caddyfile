@@ -4,8 +4,10 @@
 shell.example.com {
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:8765 {
+		# Flush Streamable HTTP responses immediately without proxy buffering.
 		flush_interval -1
 		transport http {
+			# Keep above MCP_MAX_TIMEOUT_S (default 300s) so long-running shell commands finish cleanly.
 			response_header_timeout 6m
 		}
 	}

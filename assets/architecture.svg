@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 210" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 210" fill="none" role="img" aria-labelledby="arch-title">
+  <title id="arch-title">mini-shell-mcp Architecture</title>
   <defs>
     <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#0F172A"/>
@@ -13,7 +14,7 @@
     </marker>
   </defs>
 
-  <rect x="2" y="2" width="876" height="206" rx="16" fill="#0B1120" stroke="#1E293B" stroke-width="2"/>
+  <rect x="2" y="2" width="956" height="206" rx="16" fill="#0B1120" stroke="#1E293B" stroke-width="2"/>
 
   <!-- Box 1: Clients -->
   <rect x="28" y="34" width="215" height="142" rx="12" fill="url(#card)" stroke="#334155" stroke-width="1.5"/>
@@ -40,11 +41,11 @@
   <text x="577" y="93" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#7DD3FC">127.0.0.1</text>
 
   <!-- Box 3: mini-shell-mcp -->
-  <rect x="612" y="28" width="240" height="154" rx="12" fill="url(#card)" stroke="url(#edge)" stroke-width="2"/>
+  <rect x="612" y="28" width="320" height="154" rx="12" fill="url(#card)" stroke="url(#edge)" stroke-width="2"/>
   <text x="632" y="58" font-family="ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="800" fill="#F8FAFC">mini-shell-mcp</text>
   <text x="632" y="84" font-family="ui-monospace, monospace" font-size="11.5" fill="#38BDF8">Auth: OAuth 2.1 | OIDC | CF | M2M</text>
-  <text x="632" y="108" font-family="ui-monospace, monospace" font-size="12" fill="#E2E8F0">1. run_shell  (timeout + tree kill)</text>
-  <text x="632" y="130" font-family="ui-monospace, monospace" font-size="12" fill="#E2E8F0">2. read_file  (O_NOFOLLOW roots)</text>
-  <text x="632" y="152" font-family="ui-monospace, monospace" font-size="12" fill="#E2E8F0">3. write_file (O_NOFOLLOW roots)</text>
+  <text x="632" y="108" font-family="ui-monospace, monospace" font-size="12" fill="#E2E8F0">1. run_shell (timeout + tree kill)</text>
+  <text x="632" y="130" font-family="ui-monospace, monospace" font-size="12" fill="#E2E8F0">2. read_file (Linux fd root guard)</text>
+  <text x="632" y="152" font-family="ui-monospace, monospace" font-size="12" fill="#E2E8F0">3. write_file (Linux fd root guard)</text>
   <text x="632" y="172" font-family="ui-monospace, monospace" font-size="11" fill="#34D399">Node 22+ · 0 deps · JSON audit</text>
 </svg>

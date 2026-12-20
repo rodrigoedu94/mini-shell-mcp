@@ -1,6 +1,7 @@
 {
   "name": "mini-shell-mcp",
   "version": "0.1.0",
+  "mcpName": "io.github.rodrigoedu94/mini-shell-mcp",
   "description": "Zero-dependency Streamable HTTP MCP server for native shell and root-scoped file tools with pluggable OAuth 2.1, OIDC, Cloudflare Access, and static bearer auth",
   "license": "MIT",
   "type": "module",
@@ -23,7 +24,10 @@
     "src/",
     "scripts/",
     "prompts/",
+    "examples/",
     "assets/",
+    "server.json",
+    "glama.json",
     "LICENSE",
     "README.md",
     "SECURITY.md",

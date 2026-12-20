@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.rodrigoedu94/mini-shell-mcp",
+  "description": "Zero-dependency Streamable HTTP MCP server for remote shell and root-scoped file tools.",
+  "repository": {
+    "url": "https://github.com/rodrigoedu94/mini-shell-mcp",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "mini-shell-mcp",
+      "version": "0.1.0",
+      "transport": {
+        "type": "streamable-http",
+        "url": "http://127.0.0.1:8765/mcp"
+      }
+    }
+  ]
+}

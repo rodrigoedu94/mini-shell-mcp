@@ -178,7 +178,12 @@ test('buildEnvContent rejects partial cf_access and oidc configurations', () => 
 });
 
 test('runSetup --non-interactive writes 0600 loadConfig-valid env files across all modes without echoing secrets', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mini-shell-setup-'));
+  const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mini-shell-setup-'));
+  const rootsDir = path.join(baseDir, 'workspace');
+  const outDir = path.join(baseDir, 'config');
+  fs.mkdirSync(rootsDir, { recursive: true });
+  fs.mkdirSync(outDir, { recursive: true });
+
   const cases = [
     {
       name: 'oauth',
@@ -223,14 +228,14 @@ test('runSetup --non-interactive writes 0600 loadConfig-valid env files across a
 
   try {
     for (const scenario of cases) {
-      const outPath = path.join(dir, `${scenario.name}.env`);
+      const outPath = path.join(outDir, `${scenario.name}.env`);
       const capture = makeStdoutCapture();
       const result = await runSetup(
         [
           '--non-interactive',
           '--auth', scenario.name,
           '--public-url', 'https://shell.example.com',
-          '--roots', dir,
+          '--roots', rootsDir,
           '--port', '8765',
           '--proxy', scenario.proxy,
           '--out', outPath,
@@ -267,13 +272,99 @@ test('runSetup --non-interactive writes 0600 loadConfig-valid env files across a
       assert.match(result.summary, /https:\/\/shell\.example\.com\/mcp/);
     }
 
-    const failedOut = path.join(dir, 'should-not-exist.env');
+    const failedOut = path.join(outDir, 'should-not-exist.env');
     await assert.rejects(() => runSetup(
-      ['--non-interactive', '--auth', 'invalid_mode', '--out', failedOut],
+      ['--non-interactive', '--auth', 'invalid_mode', '--roots', rootsDir, '--out', failedOut],
       { stdout: makeStdoutCapture().stdout },
     ));
     assert.equal(fs.existsSync(failedOut), false);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(baseDir, { recursive: true, force: true });
+  }
+});
+
+test('runSetup blocks env inside MCP_ALLOWED_ROOTS, prevents accidental overwrite, and supports --help', async () => {
+  const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mini-shell-setup-guards-'));
+  const rootsDir = path.join(baseDir, 'workspace');
+  const outDir = path.join(baseDir, 'config');
+  fs.mkdirSync(rootsDir, { recursive: true });
+  fs.mkdirSync(outDir, { recursive: true });
+
+  try {
+    // --help prints usage and writes nothing
+    const helpCapture = makeStdoutCapture();
+    const helpResult = await runSetup(['--help'], { stdout: helpCapture.stdout });
+    assert.equal(helpResult.envPath, null);
+    assert.match(helpCapture.text(), /Usage:/);
+    assert.match(helpCapture.text(), /--oidc-email-claim/);
+
+    // Writing inside MCP_ALLOWED_ROOTS is rejected by default
+    const insidePath = path.join(rootsDir, 'env');
+    await assert.rejects(() => runSetup(
+      [
+        '--non-interactive',
+        '--auth', 'oauth',
+        '--public-url', 'https://shell.example.com',
+        '--roots', rootsDir,
+        '--out', insidePath,
+      ],
+      { stdout: makeStdoutCapture().stdout },
+    ), /inside MCP_ALLOWED_ROOTS/);
+    assert.equal(fs.existsSync(insidePath), false);
+
+    // Explicitly opting in with --allow-env-in-root succeeds
+    await runSetup(
+      [
+        '--non-interactive',
+        '--auth', 'oauth',
+        '--public-url', 'https://shell.example.com',
+        '--roots', rootsDir,
+        '--out', insidePath,
+        '--allow-env-in-root',
+      ],
+      { stdout: makeStdoutCapture().stdout },
+    );
+    assert.equal(fs.existsSync(insidePath), true);
+
+    // Refusing overwrite without --force, allowing overwrite with --force
+    const safePath = path.join(outDir, 'prod.env');
+    await runSetup(
+      [
+        '--non-interactive',
+        '--auth', 'oauth',
+        '--public-url', 'https://shell.example.com',
+        '--roots', rootsDir,
+        '--out', safePath,
+      ],
+      { stdout: makeStdoutCapture().stdout },
+    );
+    const firstContent = fs.readFileSync(safePath, 'utf8');
+
+    await assert.rejects(() => runSetup(
+      [
+        '--non-interactive',
+        '--auth', 'oauth',
+        '--public-url', 'https://shell.example.com',
+        '--roots', rootsDir,
+        '--out', safePath,
+      ],
+      { stdout: makeStdoutCapture().stdout },
+    ), /Refusing to overwrite existing env file/);
+    assert.equal(fs.readFileSync(safePath, 'utf8'), firstContent);
+
+    await runSetup(
+      [
+        '--non-interactive',
+        '--auth', 'oauth',
+        '--public-url', 'https://shell.example.com',
+        '--roots', rootsDir,
+        '--out', safePath,
+        '--force',
+      ],
+      { stdout: makeStdoutCapture().stdout },
+    );
+    assert.notEqual(fs.readFileSync(safePath, 'utf8'), firstContent);
+  } finally {
+    fs.rmSync(baseDir, { recursive: true, force: true });
   }
 });

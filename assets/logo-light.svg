@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 96" fill="none">
+  <title>mini-shell-mcp</title>
   <defs>
     <linearGradient id="bg-light" x1="8" y1="8" x2="88" y2="88" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#0F172A"/>

@@ -24,6 +24,7 @@
 
   <p>
     <a href="#quick-guided-install-cli-wizard-or-ai-agent-prompts">Guided Install</a> ·
+    <a href="#connect-your-mcp-client">Connect Client</a> ·
     <a href="#ai-agent-installation-prompts">AI Agent Prompts</a> ·
     <a href="#authentication-modes">Auth Modes</a> ·
     <a href="#architecture">Architecture</a> ·
@@ -36,16 +37,16 @@
 
 ## Why `mini-shell-mcp`?
 
-Most shell MCP servers are built for local `stdio` subprocesses or ship 20+ overlapping tools with deep `node_modules` trees. `mini-shell-mcp` is built specifically for **self-hosted remote machines** (VPS, homelab, Linux ARM64/x64, or Windows 11) connected directly to web MCP clients like **Gemini Web**, **Claude**, and **ChatGPT**.
+Most shell MCP servers target local `stdio` subprocesses or bundle dozens of overlapping tools with large dependency trees. `mini-shell-mcp` is built specifically for **self-hosted remote machines** (VPS, homelab, Linux ARM64/x64, or Windows 11) connected directly to remote MCP clients such as **Gemini Web**, **Claude Code**, **Cursor**, **VS Code**, and **ChatGPT**.
 
-| | `mini-shell-mcp` | Typical local `stdio` shell MCPs | Heavy desktop / suite MCPs |
+| | `mini-shell-mcp` | Local `stdio` shell MCPs | Multi-tool desktop suites |
 | :--- | :---: | :---: | :---: |
-| **External dependencies** | **0** (Node 22 built-ins) | 10–80 packages | 50–200+ packages |
-| **Exposed tools** | **3** (`run_shell`, `read_file`, `write_file`) | 1–5 | 20–30+ (high context cost) |
-| **Transport** | **Streamable HTTP** native | `stdio` (needs HTTP bridge) | `stdio` or custom daemon |
-| **Remote auth** | **OAuth 2.1, OIDC, Cloudflare Access, Static Bearer** | None | Manual proxy / ad-hoc |
+| **Runtime dependencies** | **0** (Node 22 built-ins only) | External SDK and CLI packages | Full SDK plus plugin trees |
+| **Tool surface** | **3** (`run_shell`, `read_file`, `write_file`) | Small command set | Large multi-domain catalogs |
+| **Transport** | **Streamable HTTP** native | `stdio` (requires HTTP bridge) | `stdio` or custom daemon |
+| **Remote auth** | **OAuth 2.1, OIDC, Cloudflare Access, Static Bearer** | None | Manual proxy or ad-hoc |
 | **Origin JWT verification** | **RS256 + JWKS + 1-shot `kid` refresh** | None | Rarely built in |
-| **Path confinement** | **`O_NOFOLLOW` + realpath root guard** | Varies | Often unrestricted |
+| **Path confinement** | **Linux `O_NOFOLLOW` + `/proc/self/fd` root guard** | Varies | Often unrestricted |
 | **OS support** | **Linux (`bash`) + Windows (`pwsh`)** | Usually Unix-only | Mixed |
 
 ---
@@ -67,7 +68,7 @@ Requires **Node.js 22+**. Run the interactive CLI wizard in [`scripts/setup.mjs`
 <details open>
 <summary><strong>Option A: Guided CLI Wizard (Recommended)</strong></summary>
 
-Generate a hardened `0600` environment file with [`scripts/setup.mjs`](./scripts/setup.mjs) for any auth mode (`oauth`, `oidc`, `cf_access`, or `static_bearer`). Secrets are written only to disk and never echoed to stdout:
+Generate a hardened `0600` environment file with [`scripts/setup.mjs`](./scripts/setup.mjs) for any auth mode (`oauth`, `oidc`, `cf_access`, or `static_bearer`). By default, the wizard writes outside the repository and outside `MCP_ALLOWED_ROOTS` (`~/.config/mini-shell-mcp/env` on POSIX or `%ProgramData%\mini-shell-mcp\env` on Windows). Secrets are written only to disk and never echoed to stdout:
 
 ```bash
 git clone https://github.com/rodrigoedu94/mini-shell-mcp.git
@@ -77,10 +78,10 @@ npm run setup
 # mini-shell-mcp-setup
 ```
 
-Start the server and verify it fails closed:
+Start the server and verify it fails closed (Linux/macOS):
 
 ```bash
-set -a && . ./.env && set +a
+set -a && . ~/.config/mini-shell-mcp/env && set +a
 npm start
 ```
 
@@ -93,10 +94,14 @@ curl -sSi -X POST http://127.0.0.1:8765/mcp
 # -> HTTP/1.1 401 Unauthorized (with WWW-Authenticate)
 ```
 
+On Windows PowerShell 7 (`pwsh`), load the generated env file with `Get-Content` and `Set-Item Env:...` before running `npm start` (the wizard prints the exact snippet for your output path).
+
 </details>
 
 <details>
 <summary><strong>Option B: Non-Interactive CLI Setup (CI, Ansible, or Scripts)</strong></summary>
+
+Run `node scripts/setup.mjs --help` to see all flags, including `--force` and `--oidc-email-claim`.
 
 ```bash
 node scripts/setup.mjs \
@@ -127,7 +132,45 @@ MCP_ALLOWED_ROOTS=/tmp/mini-shell-workspace \
 node src/server.mjs
 ```
 
+Pass `--help` to `node scripts/setup.mjs --help` if you want generated config files instead of inline exports.
+
 </details>
+
+---
+
+## Connect Your MCP Client
+
+Point your MCP client at `https://shell.example.com/mcp` (or `http://127.0.0.1:8765/mcp` for local testing).
+
+- **Built-in `oauth` mode:** Your MCP client discovers `/.well-known/oauth-protected-resource`, registers dynamically via `/register`, and opens `/authorize` in your browser. Enter `MCP_OWNER_PASSWORD` once to issue a PKCE `S256` token.
+- **Claude Code:**
+  ```bash
+  claude mcp add --transport http mini-shell https://shell.example.com/mcp
+  ```
+- **Gemini Web:** Add a custom MCP connector pointing to `https://shell.example.com/mcp` with OAuth (or Cloudflare Access OAuth) enabled.
+- **Cursor / VS Code (`mcp.json`):**
+  ```json
+  {
+    "mcpServers": {
+      "mini-shell": {
+        "url": "https://shell.example.com/mcp"
+      }
+    }
+  }
+  ```
+
+Example `tools/call` response for `run_shell` (`{"command": "uname -a"}`):
+
+```json
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"exit_code\":0,\"signal\":null,\"timed_out\":false,\"duration_ms\":12,\"stdout\":\"Linux host 6.8.0 ...\\n\",\"stderr\":\"\"}"
+    }
+  ]
+}
+```
 
 ### AI Agent Installation Prompts
 
@@ -145,7 +188,7 @@ See [`prompts/README.md`](./prompts/README.md) for the index and shared safety r
 
 ## Authentication Modes
 
-Set `MCP_AUTH_MODES` to one or more comma-separated modes (`oauth`, `oidc`, `cf_access`, `static_bearer`). Startup is **fail-closed**: unknown modes or partial variables exit with code `2`.
+Set `MCP_AUTH_MODES` to one or more comma-separated modes (`oauth`, `oidc`, `cf_access`, `static_bearer`). When `MCP_AUTH_MODES` is omitted, `mini-shell-mcp` defaults to `oauth`, and also enables `cf_access` if any `CF_ACCESS_*` variable is set (in which case all three `CF_ACCESS_*` variables are required). Startup is **fail-closed**: unknown modes or partial variables exit with code `2`.
 
 | Mode | Best for | Required variables | Accepted credential |
 | :--- | :--- | :--- | :--- |
@@ -156,7 +199,7 @@ Set `MCP_AUTH_MODES` to one or more comma-separated modes (`oauth`, `oidc`, `cf_
 
 > **Clean surface:** When `oauth` is not enabled (for example `MCP_AUTH_MODES=cf_access` or `MCP_AUTH_MODES=oidc`), you do not need `MCP_SIGNING_SECRET` or `MCP_OWNER_PASSWORD`, and `/authorize`, `/token`, `/register`, and `/.well-known/*` return `404`.
 
-### Deployment Recipes (`examples/`)
+### Deployment Recipes (`examples/` & Container)
 
 <details>
 <summary><strong>Caddy + Built-in OAuth 2.1 (Auto HTTPS, zero cloud vendor)</strong></summary>
@@ -189,10 +232,11 @@ Start from [`examples/oidc/.env.oidc.example`](./examples/oidc/.env.oidc.example
 </details>
 
 <details>
-<summary><strong>Linux <code>systemd</code> Service & Windows PowerShell</strong></summary>
+<summary><strong>Linux <code>systemd</code> Service, Docker & Windows PowerShell</strong></summary>
 
-- **Linux:** Install [`examples/systemd/mini-shell-mcp.service`](./examples/systemd/mini-shell-mcp.service) with `ProtectSystem=strict`, `ProtectHome=read-only`, and a drop-in setting `ReadWritePaths` to your `MCP_ALLOWED_ROOTS`.
-- **Windows:** Requires PowerShell 7 (`pwsh.exe`). Set `MCP_ALLOWED_ROOTS` with `;` separators (e.g. `C:\workspace;C:\temp`) and run `node src/server.mjs` under a dedicated Windows user or scheduled task.
+- **Linux (`systemd`):** Install [`examples/systemd/mini-shell-mcp.service`](./examples/systemd/mini-shell-mcp.service) with `ProtectSystem=strict`, `ProtectHome=true`, `chown root:root && chmod 600` on `/etc/mini-shell-mcp/env`, and a drop-in setting `ReadWritePaths` to your `MCP_ALLOWED_ROOTS`.
+- **Docker:** Build with the included [`Dockerfile`](./Dockerfile) (`node:22-alpine`, non-root user, built-in `/health` healthcheck). Registry metadata is included in [`server.json`](./server.json) (Official MCP Registry) and [`glama.json`](./glama.json) (Glama).
+- **Windows:** Requires PowerShell 7 (`pwsh.exe`). Set `MCP_ALLOWED_ROOTS` with `;` separators (e.g. `C:\workspace;C:\temp`) and run `node src/server.mjs` under a dedicated Windows user or scheduled task. Note that `read_file` and `write_file` fail closed on non-Linux hosts where `O_NOFOLLOW` + `/proc/self/fd` verification is unavailable.
 
 </details>
 
@@ -202,9 +246,9 @@ Start from [`examples/oidc/.env.oidc.example`](./examples/oidc/.env.oidc.example
 
 | Tool | Parameters | Guardrails |
 | :--- | :--- | :--- |
-| **`run_shell`** | `command`, `cwd?`, `timeout_s?` | Runs `bash -lc` (Linux/macOS) or `pwsh -NoProfile -NonInteractive -Command` (Windows). Enforces `MCP_MAX_TIMEOUT_S`, kills the full process tree on timeout, truncates `stdout`/`stderr` cleanly on UTF-8 boundaries, and strips `MCP_*`, `CF_ACCESS_*`, and `OIDC_*` from child env. |
-| **`read_file`** | `path`, `max_bytes?` | UTF-8 text read confined to `MCP_ALLOWED_ROOTS`. Uses `O_NOFOLLOW` on POSIX (fails closed if unsupported) and rejects symlinks escaping roots or non-regular files (FIFOs/devices). |
-| **`write_file`** | `path`, `content` | UTF-8 text write confined to `MCP_ALLOWED_ROOTS` with `O_NOFOLLOW` and `MCP_MAX_WRITE_BYTES` cap. |
+| **`run_shell`** | `command`, `cwd?`, `timeout_s?` | Runs `bash -lc` (Linux/macOS) or `pwsh -NoProfile -NonInteractive -Command` (Windows). Enforces `MCP_MAX_TIMEOUT_S`, kills the full process tree on timeout, truncates `stdout`/`stderr` to `MCP_MAX_OUTPUT_BYTES` each on UTF-8 boundaries, and strips `MCP_*`, `CF_ACCESS_*`, and `OIDC_*` from child env. |
+| **`read_file`** | `path`, `max_bytes?` *(default 65536)* | UTF-8 text read confined to `MCP_ALLOWED_ROOTS`. Requires Linux `O_NOFOLLOW` + `/proc/self/fd` verification (fails closed on macOS/Windows) and rejects escaping symlinks or non-regular files (FIFOs/devices). |
+| **`write_file`** | `path`, `content` | UTF-8 text write confined to `MCP_ALLOWED_ROOTS`, creating parent directories inside the allowed root. Requires Linux `O_NOFOLLOW` + `/proc/self/fd` verification (fails closed on macOS/Windows) and enforces `MCP_MAX_WRITE_BYTES`. |
 
 ---
 
@@ -224,7 +268,7 @@ Read the full threat model and vulnerability reporting process in [`SECURITY.md`
 npm test
 ```
 
-Runs the full zero-dependency Node test suite (`node --test`) covering OAuth 2.1 DCR + PKCE, OIDC discovery, Cloudflare Access JWT verification, static bearer timing-safe verification, root/symlink confinement, process-tree timeout kills, log redaction, and the CLI setup wizard.
+Runs the full zero-dependency Node test suite (`node --test`) covering OAuth 2.1 DCR + PKCE + CSRF checks, OIDC discovery, Cloudflare Access JWT verification, static bearer timing-safe verification, root/symlink confinement, process-tree timeout kills, log redaction, and the CLI setup wizard.
 
 ---
 

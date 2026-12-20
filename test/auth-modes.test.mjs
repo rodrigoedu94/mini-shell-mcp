@@ -202,17 +202,19 @@ test('oidc with explicit OIDC_JWKS_URL accepts valid RS256 Bearer JWT and reject
   }
 });
 
-test('oidc discovery fetches and caches JWKS, refreshes once on kid rotation, deduplicates concurrent fetches, and fails closed', async () => {
+test('oidc discovery fetches and caches JWKS, refreshes once on kid rotation, rate-limits unknown-kid floods, deduplicates concurrent fetches, and fails closed', async () => {
   const key1 = generateRsaKey('disc-k1');
   const key2 = generateRsaKey('disc-k2');
   const idp = await startOidcIdp({ keys: [key1], discoveryDelayMs: 50 });
 
   try {
-    const nowS = Math.floor(Date.now() / 1000);
+    let clockMs = Date.now();
+    const nowS = Math.floor(clockMs / 1000);
     const verifier = createOidcVerifier({
       issuer: idp.issuer,
       audience: AUDIENCE,
       allowedEmails: [ALLOWED_EMAIL],
+      now: () => clockMs,
     });
 
     const token1 = signJwt({
@@ -255,18 +257,26 @@ test('oidc discovery fetches and caches JWKS, refreshes once on kid rotation, de
     assert.equal(idp.getDiscoveryFetches(), 2);
     assert.equal(idp.getJwksFetches(), 2);
 
-    // Still-unknown kid refreshes once and fails closed
+    // Rapid unknown-kid flood is blocked by 30s cooldown (zero extra fetches)
     const unknownKidToken = signJwt({
       header: { alg: 'RS256', kid: 'kid-never-published' },
       payload: oidcClaims(idp.issuer, nowS),
       privateKey: key2.privateKey,
     });
     assert.equal(await verifier.verifyToken(unknownKidToken), null);
+    assert.equal(await verifier.verifyToken(unknownKidToken), null);
+    assert.equal(idp.getDiscoveryFetches(), 2);
+    assert.equal(idp.getJwksFetches(), 2);
+
+    // After cooldown elapses (31s), one refresh is allowed and still fails closed
+    clockMs += 31_000;
+    assert.equal(await verifier.verifyToken(unknownKidToken), null);
     assert.equal(idp.getDiscoveryFetches(), 3);
     assert.equal(idp.getJwksFetches(), 3);
 
-    // Fail-closed on non-https jwks_uri, invalid jwks_uri, and HTTP 500 discovery failure
+    // Fail-closed on mismatched issuer, non-https jwks_uri, invalid jwks_uri, and HTTP 500 discovery failure
     const badDiscoveryCases = [
+      { issuer: 'https://wrong-issuer.example', jwks_uri: `${idp.issuer}/jwks.json` },
       { issuer: idp.issuer, jwks_uri: 'http://idp.example.com/jwks.json' },
       { issuer: idp.issuer, jwks_uri: 'not-a-valid-url' },
       { issuer: idp.issuer },
@@ -286,6 +296,40 @@ test('oidc discovery fetches and caches JWKS, refreshes once on kid rotation, de
     }
   } finally {
     await idp.close();
+  }
+});
+
+test('POST /authorize rejects cross-site Origin and Sec-Fetch-Site headers with 403', async () => {
+  const app = await startApp({
+    MCP_AUTH_MODES: 'oauth',
+    MCP_SIGNING_SECRET: SIGNING_SECRET,
+    MCP_OWNER_PASSWORD: OWNER_PASSWORD,
+  });
+
+  try {
+    const body = new URLSearchParams({ password: OWNER_PASSWORD }).toString();
+
+    const badOrigin = await fetch(`${app.base}/authorize`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Origin: 'https://evil.example',
+      },
+      body,
+    });
+    assert.equal(badOrigin.status, 403);
+
+    const crossSite = await fetch(`${app.base}/authorize`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Sec-Fetch-Site': 'cross-site',
+      },
+      body,
+    });
+    assert.equal(crossSite.status, 403);
+  } finally {
+    await app.close();
   }
 });
 
@@ -569,8 +613,6 @@ test('auth precedence evaluates dedicated headers before Bearer and falls throug
     assert.equal(resFallbackOauth.claims?.authMethod, 'oauth');
 
     // Scenario B: Bearer precedence order oauth -> oidc -> static_bearer
-    // Set static bearer equal to the valid OIDC JWT to prove oidc is evaluated before static_bearer,
-    // and also test a second config where static bearer equals the valid OAuth token to prove oauth runs first.
     const configBearerOidcFirst = loadConfig({
       MCP_PUBLIC_URL: 'https://shell.example.com',
       MCP_ALLOWED_ROOTS: root,
