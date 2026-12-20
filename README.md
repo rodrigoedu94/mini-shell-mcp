@@ -1,205 +1,234 @@
-# mini-shell-mcp
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="./assets/logo-light.svg">
+    <img alt="mini-shell-mcp" src="./assets/logo-light.svg" width="420">
+  </picture>
 
-`mini-shell-mcp` is a zero-dependency Streamable HTTP Model Context Protocol (MCP) server built on Node.js 22+. It exposes three tools (`run_shell`, `read_file`, and `write_file`) and lets you choose built-in OAuth 2.1, generic OIDC, Cloudflare Access, or a static bearer token for authentication.
+  <p>
+    <strong>A zero-dependency Streamable HTTP MCP server for remote shell and root-scoped file tools.</strong><br>
+    Three tools. Pure Node.js 22+. Bring your own TLS proxy or identity provider.
+  </p>
 
-## Guided install (CLI wizard or AI agent prompts)
+  <p>
+    <a href="https://github.com/rodrigoedu94/mini-shell-mcp/actions/workflows/ci.yml">
+      <img alt="CI" src="https://img.shields.io/github/actions/workflow/status/rodrigoedu94/mini-shell-mcp/ci.yml?branch=main&style=flat-square&label=CI">
+    </a>
+    <img alt="Node.js 22+" src="https://img.shields.io/badge/node-%3E%3D22-339933?style=flat-square&logo=node.js&logoColor=white">
+    <img alt="Zero Dependencies" src="https://img.shields.io/badge/dependencies-0-0EA5E9?style=flat-square">
+    <img alt="MCP Streamable HTTP" src="https://img.shields.io/badge/MCP-Streamable%20HTTP-6366F1?style=flat-square">
+    <a href="./LICENSE">
+      <img alt="MIT License" src="https://img.shields.io/badge/license-MIT-10B981?style=flat-square">
+    </a>
+  </p>
 
-Use the zero-dependency setup wizard to generate a hardened `0600` env file for any auth mode (`oauth`, `oidc`, `cf_access`, or `static_bearer`) without echoing secrets to stdout:
+  <p>
+    <a href="#quick-start">Quick Start</a> ·
+    <a href="#install-with-an-ai-agent">AI Agent Prompts</a> ·
+    <a href="#authentication-modes">Auth Modes</a> ·
+    <a href="#architecture">Architecture</a> ·
+    <a href="#tools">Tools</a> ·
+    <a href="#security-model">Security</a>
+  </p>
+</div>
+
+---
+
+## Why `mini-shell-mcp`?
+
+Most shell MCP servers are built for local `stdio` subprocesses or ship 20+ overlapping tools with deep `node_modules` trees. `mini-shell-mcp` is built specifically for **self-hosted remote machines** (VPS, homelab, Linux ARM64/x64, or Windows 11) connected directly to web MCP clients like **Gemini Web**, **Claude**, and **ChatGPT**.
+
+| | `mini-shell-mcp` | Typical local `stdio` shell MCPs | Heavy desktop / suite MCPs |
+| :--- | :---: | :---: | :---: |
+| **External dependencies** | **0** (Node 22 built-ins) | 10–80 packages | 50–200+ packages |
+| **Exposed tools** | **3** (`run_shell`, `read_file`, `write_file`) | 1–5 | 20–30+ (high context cost) |
+| **Transport** | **Streamable HTTP** native | `stdio` (needs HTTP bridge) | `stdio` or custom daemon |
+| **Remote auth** | **OAuth 2.1, OIDC, Cloudflare Access, Static Bearer** | None | Manual proxy / ad-hoc |
+| **Origin JWT verification** | **RS256 + JWKS + 1-shot `kid` refresh** | None | Rarely built in |
+| **Path confinement** | **`O_NOFOLLOW` + realpath root guard** | Varies | Often unrestricted |
+| **OS support** | **Linux (`bash`) + Windows (`pwsh`)** | Usually Unix-only | Mixed |
+
+---
+
+## Architecture
+
+<div align="center">
+  <img alt="mini-shell-mcp architecture" src="./assets/architecture.svg" width="840">
+</div>
+
+`mini-shell-mcp` binds to loopback (`127.0.0.1:8765`) by default. Put **any** TLS-terminating reverse proxy or tunnel in front of it, and authenticate either with the built-in OAuth 2.1 server or with your own identity provider.
+
+---
+
+## Quick Start
+
+Requires **Node.js 22+**. Pick the path that fits your workflow.
+
+<details open>
+<summary><strong>Option A — Guided CLI Wizard (Recommended)</strong></summary>
+
+Generate a hardened `0600` environment file for any auth mode (`oauth`, `oidc`, `cf_access`, or `static_bearer`) without printing secrets to stdout:
 
 ```bash
+git clone https://github.com/rodrigoedu94/mini-shell-mcp.git
+cd mini-shell-mcp
 npm run setup
 ```
 
-Or copy a ready-to-paste guided install prompt for your coding agent:
-
-- **Claude Code:** [`prompts/claude-code.md`](./prompts/claude-code.md)
-- **Codex (CLI / App):** [`prompts/codex.md`](./prompts/codex.md)
-- **Antigravity:** [`prompts/antigravity.md`](./prompts/antigravity.md)
-
-See [`prompts/README.md`](./prompts/README.md) for the full agent prompt index.
-
-## Quick start
-
-These steps run the server locally in five minutes using built-in OAuth 2.1.
-
-1. Verify that Node.js 22 or newer is installed.
+Start the server and verify it fails closed:
 
 ```bash
-node --version
+set -a && . ./.env && set +a
+npm start
 ```
 
-2. Clone the repository and create a workspace directory.
+```bash
+# In another terminal
+curl -s http://127.0.0.1:8765/health
+# -> {"status":"ok","service":"mini-shell-mcp"}
+
+curl -i -X POST http://127.0.0.1:8765/mcp
+# -> HTTP/1.1 401 Unauthorized (with WWW-Authenticate)
+```
+
+</details>
+
+<details>
+<summary><strong>Option B — Manual 60-Second Local Run (Built-in OAuth 2.1)</strong></summary>
 
 ```bash
-git clone https://github.com/your-org/mini-shell-mcp.git
+git clone https://github.com/rodrigoedu94/mini-shell-mcp.git
 cd mini-shell-mcp
 mkdir -p /tmp/mini-shell-workspace
-```
 
-3. Generate a signing secret and an owner password.
+export MCP_SIGNING_SECRET="$(openssl rand -hex 32)"
+export MCP_OWNER_PASSWORD="$(openssl rand -hex 16)"
 
-```bash
-export MCP_SIGNING_SECRET="$(openssl rand -base64 48)"
-export MCP_OWNER_PASSWORD="$(openssl rand -base64 24)"
-```
-
-4. Start the server on loopback.
-
-```bash
 MCP_PUBLIC_URL=http://127.0.0.1:8765 \
 MCP_ALLOWED_ROOTS=/tmp/mini-shell-workspace \
 node src/server.mjs
 ```
 
-5. Check the health endpoint and confirm that `/mcp` rejects unauthenticated requests.
+</details>
+
+<details>
+<summary><strong>Option C — Non-Interactive Setup (CI / Automation / Ansible)</strong></summary>
 
 ```bash
-curl -s http://127.0.0.1:8765/health
-curl -i -X POST http://127.0.0.1:8765/mcp
+node scripts/setup.mjs \
+  --non-interactive \
+  --auth oauth \
+  --public-url https://shell.example.com \
+  --roots /srv/workspace \
+  --port 8765 \
+  --proxy caddy \
+  --out /etc/mini-shell-mcp/env
 ```
 
-`/health` returns HTTP 200 with `{"status":"ok","service":"mini-shell-mcp"}`. `/mcp` returns HTTP 401 with a `WWW-Authenticate` header.
+</details>
 
-## Architecture
+---
 
-`mini-shell-mcp` listens on loopback (`127.0.0.1:8765` by default). A TLS-terminating reverse proxy or tunnel sits in front of it and forwards requests to `/mcp`.
+## Install with an AI Agent
 
-```text
-MCP client
-   |
-   | HTTPS
-   v
-Reverse proxy or tunnel (Caddy, Nginx, Cloudflare Tunnel, Tailscale, ALB)
-   |
-   | HTTP on 127.0.0.1:8765
-   v
-mini-shell-mcp
-   |-- src/auth/index.mjs  (cf_access, oidc, oauth, static_bearer)
-   |-- src/mcp.mjs         (JSON-RPC 2.0 Streamable HTTP)
-   |-- src/tools.mjs       (run_shell, read_file, write_file)
-   `-- src/audit.mjs       (redacted JSON lines on stderr)
-```
+Already running a coding agent on your server? Copy one of the ready-to-paste guided prompts below. Each prompt checks Node 22+, runs `npm test`, generates a `0600` env file outside Git without echoing secrets, wires the OS service, and runs live fail-closed probes.
+
+| Coding Agent | Guided Prompt |
+| :--- | :--- |
+| **Claude Code** | [`prompts/claude-code.md`](./prompts/claude-code.md) |
+| **OpenAI Codex (CLI / App)** | [`prompts/codex.md`](./prompts/codex.md) |
+| **Antigravity** | [`prompts/antigravity.md`](./prompts/antigravity.md) |
+
+See [`prompts/README.md`](./prompts/README.md) for the full agent install guide.
+
+---
+
+## Authentication Modes
+
+Set `MCP_AUTH_MODES` to one or more comma-separated modes (`oauth`, `oidc`, `cf_access`, `static_bearer`). Startup is **fail-closed**: unknown modes or partial variables exit with code `2`.
+
+| Mode | Best for | Required variables | Accepted credential |
+| :--- | :--- | :--- | :--- |
+| **`oauth`** *(default)* | Zero vendor lock-in behind Caddy, Nginx, or Traefik | `MCP_SIGNING_SECRET` (>= 32), `MCP_OWNER_PASSWORD` (>= 12) | Built-in OAuth 2.1 (`DCR` + `PKCE S256`) Bearer token |
+| **`oidc`** | Authentik, Authelia, Keycloak, Auth0, Okta, Entra ID | `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_ALLOWED_EMAILS` | `RS256` JWT via `Authorization: Bearer` (or `OIDC_JWT_HEADER`) |
+| **`cf_access`** | Cloudflare Zero Trust + Tunnel | `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `CF_ACCESS_ALLOWED_EMAILS` | `Cf-Access-Jwt-Assertion` verified against `/cdn-cgi/access/certs` |
+| **`static_bearer`** | M2M scripts or trusted internal API gateways | `MCP_STATIC_BEARER_TOKEN` (>= 32) | `Authorization: Bearer` (SHA-256 + `timingSafeEqual`) |
+
+> **Clean surface:** When `oauth` is not enabled (for example `MCP_AUTH_MODES=cf_access` or `MCP_AUTH_MODES=oidc`), you do not need `MCP_SIGNING_SECRET` or `MCP_OWNER_PASSWORD`, and `/authorize`, `/token`, `/register`, and `/.well-known/*` return `404`.
+
+### Deployment Recipes (`examples/`)
+
+<details>
+<summary><strong>Caddy + Built-in OAuth 2.1 (Auto HTTPS, zero cloud vendor)</strong></summary>
+
+Use [`examples/caddy/Caddyfile`](./examples/caddy/Caddyfile) with `MCP_AUTH_MODES=oauth`. Caddy provisions TLS automatically via Let's Encrypt and proxies `https://shell.example.com` to `127.0.0.1:8765`.
+
+</details>
+
+<details>
+<summary><strong>Nginx + Built-in OAuth 2.1</strong></summary>
+
+Use [`examples/nginx/mini-shell-mcp.conf`](./examples/nginx/mini-shell-mcp.conf) with `proxy_buffering off` so Streamable HTTP responses flush immediately.
+
+</details>
+
+<details>
+<summary><strong>Cloudflare Tunnel + Cloudflare Access OAuth</strong></summary>
+
+1. Route your hostname in Cloudflare Tunnel to `http://127.0.0.1:8765`.
+2. Create a `self_hosted` Access app with OAuth + Dynamic Client Registration using [`examples/cloudflare-access/app-template.json`](./examples/cloudflare-access/app-template.json).
+3. Run `mini-shell-mcp` with `MCP_AUTH_MODES=cf_access` and your `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, and `CF_ACCESS_ALLOWED_EMAILS`.
+
+</details>
+
+<details>
+<summary><strong>Generic OIDC (Authentik / Authelia / Keycloak / Auth0)</strong></summary>
+
+Start from [`examples/oidc/.env.oidc.example`](./examples/oidc/.env.oidc.example). If `OIDC_JWKS_URL` is omitted, `mini-shell-mcp` resolves `jwks_uri` automatically from `${OIDC_ISSUER}/.well-known/openid-configuration`.
+
+</details>
+
+<details>
+<summary><strong>Linux <code>systemd</code> Service & Windows PowerShell</strong></summary>
+
+- **Linux:** Install [`examples/systemd/mini-shell-mcp.service`](./examples/systemd/mini-shell-mcp.service) with `ProtectSystem=strict`, `ProtectHome=read-only`, and a drop-in setting `ReadWritePaths` to your `MCP_ALLOWED_ROOTS`.
+- **Windows:** Requires PowerShell 7 (`pwsh.exe`). Set `MCP_ALLOWED_ROOTS` with `;` separators (e.g. `C:\workspace;C:\temp`) and run `node src/server.mjs` under a dedicated Windows user or scheduled task.
+
+</details>
+
+---
 
 ## Tools
 
-| Tool | Behavior |
-| :--- | :--- |
-| `run_shell(command, cwd?, timeout_s?)` | Runs `bash -lc` on Linux and macOS, or `pwsh -NoProfile -NonInteractive -Command` on Windows. Caps `timeout_s` at `MCP_MAX_TIMEOUT_S` and kills the process tree on timeout. Truncates `stdout` and `stderr` to `MCP_MAX_OUTPUT_BYTES` each while keeping valid UTF-8 head and tail slices. Strips `MCP_*`, `CF_ACCESS_*`, and `OIDC_*` variables from child processes. |
-| `read_file(path, max_bytes?)` | Reads a UTF-8 file inside `MCP_ALLOWED_ROOTS` (default 64 KiB, hard cap `MCP_MAX_READ_BYTES`). Opens with `O_NOFOLLOW` and `O_NONBLOCK`, rejects symlinks and FIFOs, and verifies the opened file descriptor path via `/proc/self/fd`. |
-| `write_file(path, content)` | Creates or overwrites a UTF-8 file inside `MCP_ALLOWED_ROOTS` (hard cap `MCP_MAX_WRITE_BYTES`). Walks and creates parent directories through verified directory file descriptors without following symlinks. |
-
-`read_file` and `write_file` fail closed on platforms without `O_NOFOLLOW` or `/proc/self/fd`, including Windows. `run_shell` works on both Linux and Windows.
-
-Warning: `run_shell` executes commands with the full privileges of the service user. `MCP_ALLOWED_ROOTS` restricts only `read_file` and `write_file`. Read [SECURITY.md](SECURITY.md) before exposing this server.
-
-## Bring your own proxy or IdP
-
-`mini-shell-mcp` does not require a specific cloud vendor or proxy. Pick the authentication modes that match your stack with `MCP_AUTH_MODES`.
-
-- **Caddy or Nginx with built-in OAuth 2.1.** Leave `MCP_AUTH_MODES` unset (or set `MCP_AUTH_MODES=oauth`). The server exposes RFC 9728 protected resource metadata, OAuth 2.1 authorization server metadata, dynamic client registration (`/register`), PKCE `S256` consent (`/authorize`), and token exchange (`/token`). See [examples/caddy/Caddyfile](examples/caddy/Caddyfile) and [examples/nginx/mini-shell-mcp.conf](examples/nginx/mini-shell-mcp.conf).
-- **Generic OIDC identity provider.** Set `MCP_AUTH_MODES=oidc` along with `OIDC_ISSUER`, `OIDC_AUDIENCE`, and `OIDC_ALLOWED_EMAILS`. The server validates `RS256` JWTs using `OIDC_JWKS_URL` or discovers `jwks_uri` from `<OIDC_ISSUER>/.well-known/openid-configuration`. Set `OIDC_JWT_HEADER` when a reverse proxy forwards the JWT in a custom header instead of `Authorization: Bearer`. See [examples/oidc/.env.oidc.example](examples/oidc/.env.oidc.example).
-- **Cloudflare Access.** Set `MCP_AUTH_MODES=cf_access` with `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, and `CF_ACCESS_ALLOWED_EMAILS`. The server verifies `Cf-Access-Jwt-Assertion` against `<CF_ACCESS_TEAM_DOMAIN>/cdn-cgi/access/certs`. See [examples/cloudflare-access/app-template.json](examples/cloudflare-access/app-template.json).
-- **Static bearer token.** Set `MCP_AUTH_MODES=static_bearer` and a 32+ character `MCP_STATIC_BEARER_TOKEN` for scripts or machine-to-machine clients behind a private network or TLS proxy.
-
-You can enable more than one mode by passing a comma-separated list, such as `MCP_AUTH_MODES=cf_access,oauth`. When `MCP_AUTH_MODES` is omitted, the server enables `oauth`, and also enables `cf_access` if any `CF_ACCESS_*` variable is set.
-
-## Authentication modes
-
-| Mode | Required variables | Optional variables | Credential source | OAuth endpoints exposed |
-| :--- | :--- | :--- | :--- | :--- |
-| `oauth` | `MCP_SIGNING_SECRET` (>= 32 chars), `MCP_OWNER_PASSWORD` (>= 12 chars) | `MCP_ACCESS_TOKEN_TTL_S` | `Authorization: Bearer <token>` | Yes (`/register`, `/authorize`, `/token`, `/.well-known/*`) |
-| `oidc` | `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_ALLOWED_EMAILS` | `OIDC_JWKS_URL`, `OIDC_JWT_HEADER` (default `authorization`), `OIDC_EMAIL_CLAIM` (default `email`) | `Authorization: Bearer <jwt>` or custom header | Only if `oauth` is also enabled |
-| `cf_access` | `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `CF_ACCESS_ALLOWED_EMAILS` | None | `Cf-Access-Jwt-Assertion` | Only if `oauth` is also enabled |
-| `static_bearer` | `MCP_STATIC_BEARER_TOKEN` (>= 32 chars) | None | `Authorization: Bearer <token>` | Only if `oauth` is also enabled |
-
-When multiple modes are active, `/mcp` checks credentials in this order:
-
-1. Dedicated headers: `Cf-Access-Jwt-Assertion` (`cf_access`), then `OIDC_JWT_HEADER` when `oidc` uses a custom header.
-2. `Authorization: Bearer <token>`: `oauth`, then `oidc` when `OIDC_JWT_HEADER=authorization`, then `static_bearer`.
-
-When `oauth` is disabled, `/register`, `/authorize`, `/token`, and `/.well-known/*` return HTTP 404, and 401 responses send `WWW-Authenticate: Bearer realm="<MCP_PUBLIC_URL>/mcp"`.
-
-## Production setup
-
-### Linux with systemd
-
-1. Create a dedicated system user and workspace directory.
-
-```bash
-sudo useradd --system --create-home --shell /bin/bash mini-shell
-sudo install -d -m 750 -o mini-shell -g mini-shell /srv/workspace
-```
-
-2. Install the repository and environment file.
-
-```bash
-sudo cp -r . /opt/mini-shell-mcp
-sudo install -d -m 750 -o root -g mini-shell /etc/mini-shell-mcp
-sudo install -m 640 -o root -g mini-shell /opt/mini-shell-mcp/.env.example /etc/mini-shell-mcp/env
-sudoedit /etc/mini-shell-mcp/env
-```
-
-3. Install and start the unit from [examples/systemd/mini-shell-mcp.service](examples/systemd/mini-shell-mcp.service).
-
-```bash
-sudo cp /opt/mini-shell-mcp/examples/systemd/mini-shell-mcp.service /etc/systemd/system/mini-shell-mcp.service
-sudo systemctl daemon-reload
-sudo systemctl enable --now mini-shell-mcp
-curl -s http://127.0.0.1:8765/health
-```
-
-The unit sets `ProtectSystem=strict`, `ProtectHome=true`, `NoNewPrivileges=true`, and `ReadWritePaths=-/srv/workspace`. Update `ReadWritePaths` with a systemd drop-in if your `MCP_ALLOWED_ROOTS` or shell tasks need write access to another directory.
-
-### Windows with PowerShell 7
-
-1. Create a configuration directory and copy `.env.example`.
-
-```powershell
-New-Item -ItemType Directory -Force C:\ProgramData\mini-shell-mcp | Out-Null
-Copy-Item .\.env.example C:\ProgramData\mini-shell-mcp\env
-```
-
-2. Edit `C:\ProgramData\mini-shell-mcp\env` with your `MCP_PUBLIC_URL`, `MCP_ALLOWED_ROOTS` (separated by `;`), and authentication settings. Restrict the file ACL so only the service user can read it.
-
-3. Load the variables into the process environment and run `node src\server.mjs` from a scheduled task or Windows service wrapper (such as NSSM or WinSW). Ensure PowerShell 7 (`pwsh`) is on `PATH`, or set `MCP_SHELL_BIN` to the full path of `pwsh.exe`.
-
-## Configuration reference
-
-Copy [.env.example](.env.example) as a starting template. Startup fails with exit code 2 if any required variable is missing or invalid.
-
-| Variable | Default | Notes |
+| Tool | Parameters | Guardrails |
 | :--- | :--- | :--- |
-| `MCP_PUBLIC_URL` | Required | Public `https://` URL (loopback `http://` allowed for local testing). Used as `issuer` and `<origin>/mcp` resource. |
-| `MCP_ALLOWED_ROOTS` | Required | Absolute directory paths separated by `:` on Linux/macOS or `;` on Windows. Every path must exist and be a directory. |
-| `MCP_HOST` | `127.0.0.1` | Must be loopback (`127.0.0.1`, `::1`, or `localhost`) unless `MCP_ALLOW_NON_LOOPBACK=1`. |
-| `MCP_PORT` | `8765` | Integer from 1 to 65535. |
-| `MCP_AUTH_MODES` | `oauth` (plus `cf_access` if `CF_ACCESS_*` set) | Comma-separated subset of `oauth`, `oidc`, `cf_access`, `static_bearer`. |
-| `MCP_DEFAULT_TIMEOUT_S` | `30` | Default `run_shell` timeout in seconds (1 to 3600). |
-| `MCP_MAX_TIMEOUT_S` | `300` | Hard ceiling for `run_shell` `timeout_s` (1 to 3600). |
-| `MCP_MAX_OUTPUT_BYTES` | `20000` | Per-stream truncation ceiling for `stdout` and `stderr` (256 to 1000000). |
-| `MCP_MAX_READ_BYTES` | `1048576` | Hard ceiling for `read_file` (1 to 16777216). |
-| `MCP_MAX_WRITE_BYTES` | `1048576` | Hard ceiling for `write_file` (1 to 16777216). |
-| `MCP_ACCESS_TOKEN_TTL_S` | `3600` | Access token lifetime for built-in OAuth 2.1 in seconds (60 to 86400). |
-| `MCP_SHELL_BIN` | `bash` or `pwsh` | Optional shell binary override. |
+| **`run_shell`** | `command`, `cwd?`, `timeout_s?` | Runs `bash -lc` (Linux/macOS) or `pwsh -NoProfile -NonInteractive -Command` (Windows). Enforces `MCP_MAX_TIMEOUT_S`, kills the full process tree on timeout, truncates `stdout`/`stderr` cleanly on UTF-8 boundaries, and strips `MCP_*`, `CF_ACCESS_*`, and `OIDC_*` from child env. |
+| **`read_file`** | `path`, `max_bytes?` | UTF-8 text read confined to `MCP_ALLOWED_ROOTS`. Uses `O_NOFOLLOW` on POSIX (fails closed if unsupported) and rejects symlinks escaping roots or non-regular files (FIFOs/devices). |
+| **`write_file`** | `path`, `content` | UTF-8 text write confined to `MCP_ALLOWED_ROOTS` with `O_NOFOLLOW` and `MCP_MAX_WRITE_BYTES` cap. |
 
-## Testing
+---
 
-Run the full test suite with Node's built-in test runner.
+## Security Model
+
+- **Defense in depth:** Edge auth (Cloudflare Access / OIDC) is never trusted blindly; every JWT is cryptographically verified at the origin (`RS256` + JWKS + `exp`/`iat`/`nbf`/`iss`/`aud`/`email`).
+- **Secret hygiene:** `MCP_*`, `CF_ACCESS_*`, and `OIDC_*` are stripped before spawning shells, and configured secrets plus common token patterns are redacted from JSON stderr audit logs.
+- **Honest boundary:** `run_shell` runs with the OS privileges of the service user. Always run `mini-shell-mcp` under a dedicated low-privilege account without passwordless `sudo`, or inside a container/VM.
+
+Read the full threat model and vulnerability reporting process in [`SECURITY.md`](./SECURITY.md).
+
+---
+
+## Development & Testing
 
 ```bash
 npm test
 ```
 
-The suite binds ephemeral loopback ports, creates temporary directories, and verifies fail-closed config parsing, all four authentication modes, OIDC discovery, PKCE replay protection, path and symlink checks, timeout process-tree cleanup, environment scrubbing, and audit log redaction.
+Runs the full zero-dependency Node test suite (`node --test`) covering OAuth 2.1 DCR + PKCE, OIDC discovery, Cloudflare Access JWT verification, static bearer timing-safe verification, root/symlink confinement, process-tree timeout kills, log redaction, and the CLI setup wizard.
 
-## Known limits
+---
 
-- Stateless JSON-RPC only. `GET /mcp` returns HTTP 405 and there is no SSE stream.
-- `read_file` and `write_file` fail closed on Windows because `O_NOFOLLOW` and `/proc/self/fd` are unavailable there.
-- Built-in OAuth 2.1 does not issue refresh tokens. Clients re-authorize with PKCE when an access token expires.
-- Built-in OAuth 2.1 supports a single owner password, and its lockout counter is global across callers.
-- No CORS headers are sent. Direct browser-based MCP clients are not supported.
+## Contributing & License
 
-## License
-
-MIT. See [LICENSE](LICENSE).
+Contributions are welcome — see [`CONTRIBUTING.md`](./CONTRIBUTING.md) for guidelines.
+Licensed under the [MIT License](./LICENSE).

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 210" fill="none">
+  <defs>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38BDF8"/>
+    </marker>
+  </defs>
+
+  <rect x="2" y="2" width="876" height="206" rx="16" fill="#0B1120" stroke="#1E293B" stroke-width="2"/>
+
+  <!-- Box 1: Clients -->
+  <rect x="28" y="34" width="215" height="142" rx="12" fill="url(#card)" stroke="#334155" stroke-width="1.5"/>
+  <text x="48" y="64" font-family="ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#F8FAFC">MCP Clients</text>
+  <text x="48" y="92" font-family="ui-monospace, monospace" font-size="12" fill="#94A3B8">• Gemini Web</text>
+  <text x="48" y="114" font-family="ui-monospace, monospace" font-size="12" fill="#94A3B8">• Claude / ChatGPT</text>
+  <text x="48" y="136" font-family="ui-monospace, monospace" font-size="12" fill="#94A3B8">• Any Streamable HTTP</text>
+  <text x="48" y="158" font-family="ui-monospace, monospace" font-size="12" fill="#38BDF8">POST /mcp (JSON-RPC)</text>
+
+  <!-- Arrow 1 -->
+  <line x1="245" y1="105" x2="305" y2="105" stroke="#38BDF8" stroke-width="2.2" marker-end="url(#arrow)"/>
+  <text x="275" y="93" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#7DD3FC">HTTPS</text>
+
+  <!-- Box 2: Proxy / Edge -->
+  <rect x="310" y="34" width="235" height="142" rx="12" fill="url(#card)" stroke="#334155" stroke-width="1.5"/>
+  <text x="330" y="64" font-family="ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#F8FAFC">Your TLS Edge / IdP</text>
+  <text x="330" y="92" font-family="ui-monospace, monospace" font-size="12" fill="#94A3B8">• Caddy / Nginx / ALB</text>
+  <text x="330" y="114" font-family="ui-monospace, monospace" font-size="12" fill="#94A3B8">• Cloudflare Access</text>
+  <text x="330" y="136" font-family="ui-monospace, monospace" font-size="12" fill="#94A3B8">• Authentik / Keycloak</text>
+  <text x="330" y="158" font-family="ui-monospace, monospace" font-size="12" fill="#34D399">Zero vendor lock-in</text>
+
+  <!-- Arrow 2 -->
+  <line x1="547" y1="105" x2="607" y2="105" stroke="#38BDF8" stroke-width="2.2" marker-end="url(#arrow)"/>
+  <text x="577" y="93" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#7DD3FC">127.0.0.1</text>
+
+  <!-- Box 3: mini-shell-mcp -->
+  <rect x="612" y="28" width="240" height="154" rx="12" fill="url(#card)" stroke="url(#edge)" stroke-width="2"/>
+  <text x="632" y="58" font-family="ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="800" fill="#F8FAFC">mini-shell-mcp</text>
+  <text x="632" y="84" font-family="ui-monospace, monospace" font-size="11.5" fill="#38BDF8">Auth: OAuth 2.1 | OIDC | CF | M2M</text>
+  <text x="632" y="108" font-family="ui-monospace, monospace" font-size="12" fill="#E2E8F0">1. run_shell  (timeout + tree kill)</text>
+  <text x="632" y="130" font-family="ui-monospace, monospace" font-size="12" fill="#E2E8F0">2. read_file  (O_NOFOLLOW roots)</text>
+  <text x="632" y="152" font-family="ui-monospace, monospace" font-size="12" fill="#E2E8F0">3. write_file (O_NOFOLLOW roots)</text>
+  <text x="632" y="172" font-family="ui-monospace, monospace" font-size="11" fill="#34D399">Node 22+ · 0 deps · JSON audit</text>
+</svg>
